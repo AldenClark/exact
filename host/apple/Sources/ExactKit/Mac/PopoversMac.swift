@@ -102,8 +102,12 @@ final class NativePopover: NSObject, NSPopoverDelegate {
 
 extension MenuHost {
     func wantsWindow(_ pop: NodeView) -> Bool {
-        pop.style["position_try_fallbacks"] == nil && !painted
-            && !(ExactEnv.agentMode && (isMenuShaped(pop) || isConfirmation(pop)))
+        // Menu-shaped content tracks with NSMenu. Custom menu content uses the
+        // in-window material instead of the callout on NSPopover.
+        pop.props["accessibilityRole"] != "menu"
+            && pop.props["backgroundMaterial"] != "popover"
+            && pop.style["position_try_fallbacks"] == nil && !painted
+            && !(ExactEnv.agentMode && isConfirmation(pop))
     }
 
     func paint(_ entry: Entry, in window: NSWindow) {
