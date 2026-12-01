@@ -13,7 +13,7 @@ import { swiftPackagesProblems } from '../../scripts/app.mjs';
 import { baseManifest } from '../../scripts/variants.mjs';
 import { appleImplementations, moduleInterfaces } from '../../js/bake/src/typescript.mjs';
 import { packageConfig, sourceString } from '../../js/bake/src/package-config.mjs';
-import { machOType } from './assets.mjs';
+import { machOType, plistFile } from './assets.mjs';
 import { capturePrivacyManifest } from './privacy.mjs';
 const exactRoot = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const resolvedSdkRoots = new Map(), resolvedToolchainRoots = new Map();
@@ -978,6 +978,34 @@ export function swiftPrivacyManifests(roots) {
   return [...new Set(paths)].sort().map(capturePrivacyManifest);
 }
 
+// SwiftPM's command-line build can copy a processed asset catalog verbatim.
+// Package resources are loaded from their own bundle, with a compiled Assets.car.
+function stageSwiftResourceBundle(source, artifacts, sdk, triple, appId) {
+  const nested = existsSync(resolve(source, 'Contents/Resources'));
+  const resources = nested ? resolve(source, 'Contents/Resources') : source;
+  const catalogs = readdirSync(resources).filter(name => name.endsWith('.xcassets'))
+    .map(name => resolve(resources, name));
+  if (!catalogs.length || existsSync(resolve(resources, 'Assets.car'))) return source;
+  const staged = resolve(artifacts, basename(source));
+  cpSync(source, staged, { recursive: true, filter: path => !catalogs.includes(path) });
+  const minimum = /-apple-(?:macosx?|ios|tvos)([\d.]+)/.exec(triple)?.[1];
+  if (!minimum) throw new Error(`Swift asset catalogs require a versioned target triple: ${triple}`);
+  const families = sdk.startsWith('iphone') ? ['iphone', 'ipad'] : sdk.startsWith('appletv') ? ['tv'] : [];
+  const output = nested ? resolve(staged, 'Contents/Resources') : staged;
+  swiftRunTool(['actool', ...catalogs, '--compile', output,
+    '--platform', sdk, '--minimum-deployment-target', minimum,
+    ...families.flatMap(family => ['--target-device', family])]);
+  if (!existsSync(resolve(output, 'Assets.car'))) throw new Error(`No Assets.car produced for ${source}`);
+  const info = resolve(staged, nested ? 'Contents/Info.plist' : 'Info.plist');
+  const keys = existsSync(info) ? JSON.parse(swiftRunTool(['plutil', '-convert', 'json', '-o', '-', info])) : {};
+  // UIKit cannot resolve named colors from an anonymous SwiftPM resource bundle.
+  const name = basename(source).replace(/\.[^.]+$/, '').replace(/[^a-z0-9-]/gi, '-');
+  keys.CFBundleIdentifier ??= `${appId}.swift-resources.${name}`;
+  keys.CFBundlePackageType ??= 'BNDL';
+  writeFileSync(info, plistFile(keys));
+  return staged;
+}
+
 /** All consumers link one dynamic SwiftPM product, so an SDK's static state has one owner.
  * SwiftPM keeps its checksum verification and builds only the app's resolved versions. */
 function buildSwiftDependencies({ app, graph, declarations, traitChecks, compile, sdkName, directory, wrapped }) {
@@ -1046,7 +1074,10 @@ function buildSwiftDependencies({ app, graph, declarations, traitChecks, compile
       libraries.push({ built, load: entry, framework, placed: resolve(artifactDir, `${framework}.framework`), swiftPackage: true });
     } else if (entry.endsWith('.framework') && machOType(resolve(from, basename(entry, '.framework'))) === 6) {
       frameworks.push({ placed: from, link: basename(entry, '.framework'), swiftPackage: true });
-    } else if (/\.(bundle|resources)$/.test(entry)) resources.push(from);
+    } else if (/\.(bundle|resources)$/.test(entry)) {
+      resources.push(stageSwiftResourceBundle(from, artifactDir, sdkName,
+        compile[compile.indexOf('-target') + 1], app.id ?? app.manifest.app?.id ?? 'io.exact.app'));
+    }
   }
   if (existsSync(resolve(bin, 'PackageFrameworks'))) {
     imports.push('-F', resolve(bin, 'PackageFrameworks'));
