@@ -210,6 +210,27 @@ export const dependencyTables = doc => ['dependencies', 'build-dependencies', 'b
   .flatMap(kind => [[[kind], doc[kind]], ...Object.entries(doc.target ?? {}).map(([target, value]) => [['target', target, kind], value?.[kind]])])
   .filter(([, table]) => table);
 
+const checkoutPatches = () => Bun.TOML.parse(readFileSync(resolve(CHECKOUT, 'Cargo.toml'), 'utf8')).patch?.['crates-io'] ?? {};
+
+/** The checkout's crates.io patches as written in an outside workspace. */
+export function patchLines(from, path = pathFrom) {
+  return Object.entries(checkoutPatches()).map(([name, spec]) =>
+    `${name} = { path = ${JSON.stringify(path(from, resolve(CHECKOUT, spec.path)))} }`);
+}
+
+/** Each patch reaches this checkout's vendored crate by path or by the pinned git source. */
+export function mismatchedWorkspacePatches(workspace, manifest) {
+  const theirs = manifest.patch?.['crates-io'] ?? {};
+  const bake = manifest.workspace?.dependencies?.['exact-bake'];
+  const pinnedGit = typeof bake?.git === 'string' && /^[0-9a-f]{40}$/.test(bake.rev) &&
+    spawnSync('git', ['rev-parse', 'HEAD'], { cwd: CHECKOUT, encoding: 'utf8' }).stdout?.trim() === bake.rev;
+  return Object.entries(checkoutPatches()).filter(([name, spec]) => {
+    const patch = theirs[name];
+    if (patch?.path) return !samePath(resolve(workspace, patch.path), resolve(CHECKOUT, spec.path));
+    return !(pinnedGit && patch?.git === bake.git && patch.rev === bake.rev && (patch.package ?? name) === name);
+  });
+}
+
 /** The dependencies of the crate whose manifest is `manifest` that reach a directory of the checkout through a link
  * (the app's `.exact/checkout`), each `{ keys, key, dep, dir }` (`keys` the dependency's table, `dir` its real
  * directory). In a workspace exact2 generates, which names the checkout by its real path, each is a second package of

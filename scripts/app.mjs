@@ -22,9 +22,9 @@ import { spawnSync } from '../host/apple/toolchain.mjs';
 import { checkDesignName } from './forma-design-path.mjs';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, isAbsolute, relative, resolve, sep, toNamespacedPath } from 'node:path';
-import { pathFrom, preservePaths, samePath, within } from './paths.mjs';
+import { mismatchedWorkspacePatches, patchLines, preservePaths, samePath, within } from './paths.mjs';
 import { parseColour, schemeColours } from './scheme-colours.mjs';
-export { INHERITING_KEYS, cargoCheckout, checkoutPathDependencies, checkoutPathRefusal, pathFrom } from './paths.mjs';
+export { INHERITING_KEYS, cargoCheckout, checkoutPathDependencies, checkoutPathRefusal, patchLines, pathFrom } from './paths.mjs';
 import { homedir, tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { BINARYEN, packageGpuWasm, webGpuTools } from '../host/web/stages.mjs';
@@ -155,15 +155,6 @@ export function injectedProfiles(app, workspace = app.workspace) {
   for (const [name, table] of Object.entries(profiles)) walk(['profile', key(name)], table);
   return flags;
 }
-/** The root's crates.io patches as they must appear in an outside workspace
- * at `from`: each vendored crate, by a path relative to it. Two copies of taffy
- * or cosmic-text in one build fail far from the cause, so `exact new` writes
- * these and every run checks them (LLP 1036.001 D2). */
-export function patchLines(from, path = pathFrom) {
-  const root = Bun.TOML.parse(readFileSync(resolve(ROOT, 'Cargo.toml'), 'utf8'));
-  return Object.entries(root.patch?.['crates-io'] ?? {}).map(([name, spec]) =>
-    `${name} = { path = ${JSON.stringify(path(from, resolve(ROOT, spec.path)))} }`);
-}
 /** An outside workspace's patches and toolchain, against this checkout's.
  * Refuses with the exact text to paste rather than letting Cargo fail later
  * on a duplicate crate or a missing wasm target. A patch can use the SDK path
@@ -171,16 +162,7 @@ export function patchLines(from, path = pathFrom) {
 export function outsideWorkspaceProblems(workspace) {
   const problems = [];
   const manifest = Bun.TOML.parse(readFileSync(resolve(workspace, 'Cargo.toml'), 'utf8'));
-  const theirs = manifest.patch?.['crates-io'] ?? {};
-  const root = Bun.TOML.parse(readFileSync(resolve(ROOT, 'Cargo.toml'), 'utf8')).patch?.['crates-io'] ?? {};
-  const bake = manifest.workspace?.dependencies?.['exact-bake'];
-  const pinnedGit = typeof bake?.git === 'string' && /^[0-9a-f]{40}$/.test(bake.rev) &&
-    spawnSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).stdout?.trim() === bake.rev;
-  const wrong = Object.entries(root).filter(([name, spec]) => {
-    const patch = theirs[name];
-    if (patch?.path) return !samePath(resolve(workspace, patch.path), resolve(ROOT, spec.path));
-    return !(pinnedGit && patch?.git === bake.git && patch.rev === bake.rev && (patch.package ?? name) === name);
-  });
+  const wrong = mismatchedWorkspacePatches(workspace, manifest);
   if (wrong.length) problems.push(`${workspace}/Cargo.toml: [patch.crates-io] must name exact2's vendored ${wrong.map(([name]) => name).join(', ')}. Use (or run \`bun exact.mjs update\` in an app \`exact new\` made):\n[patch.crates-io]\n${patchLines(workspace).join('\n')}`);
   // A nested workspace inherits the checkout's pinned toolchain from rustup.
   // An external workspace still needs its own pin.
