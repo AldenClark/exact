@@ -166,13 +166,21 @@ export function patchLines(from, path = pathFrom) {
 }
 /** An outside workspace's patches and toolchain, against this checkout's.
  * Refuses with the exact text to paste rather than letting Cargo fail later
- * on a duplicate crate or a missing wasm target. Patch paths are compared by the directories they reach. */
+ * on a duplicate crate or a missing wasm target. A patch can use the SDK path
+ * or the same immutable git source as the workspace's exact-bake dependency. */
 export function outsideWorkspaceProblems(workspace) {
   const problems = [];
   const manifest = Bun.TOML.parse(readFileSync(resolve(workspace, 'Cargo.toml'), 'utf8'));
   const theirs = manifest.patch?.['crates-io'] ?? {};
   const root = Bun.TOML.parse(readFileSync(resolve(ROOT, 'Cargo.toml'), 'utf8')).patch?.['crates-io'] ?? {};
-  const wrong = Object.entries(root).filter(([name, spec]) => !theirs[name]?.path || !samePath(resolve(workspace, theirs[name].path), resolve(ROOT, spec.path)));
+  const bake = manifest.workspace?.dependencies?.['exact-bake'];
+  const pinnedGit = typeof bake?.git === 'string' && /^[0-9a-f]{40}$/.test(bake.rev) &&
+    spawnSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).stdout?.trim() === bake.rev;
+  const wrong = Object.entries(root).filter(([name, spec]) => {
+    const patch = theirs[name];
+    if (patch?.path) return !samePath(resolve(workspace, patch.path), resolve(ROOT, spec.path));
+    return !(pinnedGit && patch?.git === bake.git && patch.rev === bake.rev && (patch.package ?? name) === name);
+  });
   if (wrong.length) problems.push(`${workspace}/Cargo.toml: [patch.crates-io] must name exact2's vendored ${wrong.map(([name]) => name).join(', ')}. Use (or run \`bun exact.mjs update\` in an app \`exact new\` made):\n[patch.crates-io]\n${patchLines(workspace).join('\n')}`);
   // A nested workspace inherits the checkout's pinned toolchain from rustup.
   // An external workspace still needs its own pin.
