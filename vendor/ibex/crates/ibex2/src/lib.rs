@@ -33,7 +33,11 @@ mod host_opcodes;
 pub mod kv;
 #[cfg(feature = "bindings")]
 pub mod pool;
-#[cfg(unix)]
+#[cfg(all(unix, not(all(target_vendor = "apple", not(target_os = "macos")))))]
+pub mod process;
+// Apple mobile hosts use the exit hook without the macOS-only process APIs.
+#[cfg(all(unix, target_vendor = "apple", not(target_os = "macos")))]
+#[path = "process/exit.rs"]
 pub mod process;
 pub mod secrets;
 pub mod stdlib;
