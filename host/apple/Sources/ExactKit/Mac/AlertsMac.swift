@@ -202,6 +202,13 @@ package final class AlertHost {
             }
         }
         prompt(owner, plan.fields)
+        if !ExactEnv.automaticContentFocus, let content = owner.alert.window.contentView {
+            let landing = BlockView(frame: .zero)
+            landing.acceptsLandingFocus = true
+            content.addSubview(landing)
+            landing.nextKeyView = owner.fields.first?.field ?? owner.alert.buttons.first
+            owner.alert.window.initialFirstResponder = landing
+        }
         // Other popovers end as they do under a dialog.
         if source == nil { menus.reset() }
         presented = owner

@@ -282,8 +282,12 @@ extension MenuHost {
         // The Tab loop in it is this session's, never AppKit's geometric one.
         native.window?.autorecalculatesKeyViewLoop = false
         presenter.syncKeyViewLoop()
-        // AppKit puts the caret in its first field; an `autofocus` the author wrote wins.
-        if let target = presenter.carrying("autofocus").first(where: {
+        // Keep a neutral focus entry when the app opts out of initial control focus.
+        if !ExactEnv.automaticContentFocus {
+            native.content.acceptsLandingFocus = true
+            native.window?.makeFirstResponder(native.content)
+        // Otherwise AppKit puts the caret in its first field; authored autofocus wins.
+        } else if let target = presenter.carrying("autofocus").first(where: {
             contains(pop, $0) && $0.props["autofocus"] == "true" && !$0.inert && !$0.disabled && !$0.isHiddenOrHasHiddenAncestor
         }) { native.window?.makeFirstResponder(presenter.keyView(of: target)) }
         return true

@@ -336,6 +336,11 @@ package final class DialogHost {
     }
     package func enterFocus() {
         guard let presenter, let dialog = active, let window = dialog.window else { return }
+        if !ExactEnv.automaticContentFocus {
+            let landing: NSView = entries.last?.sheet?.content ?? presenter.viewport
+            window.makeFirstResponder(landing)
+            return
+        }
         let candidates = candidates(dialog)
         let autofocus = presenter.carrying("autofocus").first {
             ($0 === dialog || $0.isDescendant(of: dialog)) && $0.props["autofocus"] == "true" && !$0.inert && !$0.disabled && !$0.isHiddenOrHasHiddenAncestor

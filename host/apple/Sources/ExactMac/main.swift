@@ -339,7 +339,7 @@ final class DocumentWindow: NSObject, NSWindowDelegate, NSWindowRestoration {
         // fixture, LLP 1014).
         window.initialFirstResponder = view
         window.autorecalculatesKeyViewLoop = false
-        view.focusesFirstKeyView = true
+        view.focusesFirstKeyView = ExactEnv.automaticContentFocus
         window.delegate = self
         view.onViewportFit = { [weak self] in self?.coverChrome() }
         // Attaching the view can boot its embedded plan before this hook is installed.

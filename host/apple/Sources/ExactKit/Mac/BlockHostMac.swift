@@ -13,10 +13,19 @@
 import AppKit
 import CExact
 
+extension ExactEnv {
+    /// Apps can defer initial focus until keyboard navigation or a click.
+    package static let automaticContentFocus = Bundle.main.object(forInfoDictionaryKey: "AutomaticContentFocus") as? Bool ?? true
+}
+
 /// The view a native container shows a subtree in: flipped, as node views
 /// are, clipping what overflows the block, and saying when the container
 /// (a divider, a window) gave it another size.
 package final class BlockView: NSView {
+    /// An entry point for keyboard navigation, without a caret or a visible control.
+    package var acceptsLandingFocus = false
+    package override var acceptsFirstResponder: Bool { acceptsLandingFocus }
+    package override var canBecomeKeyView: Bool { false }
     package var sizeChanged: ((CGSize) -> Void)?
     /// A pass of its layout, in which AppKit also gives it a safe area changed at the same size (a toolbar shown).
     package var laidOut: (() -> Void)?

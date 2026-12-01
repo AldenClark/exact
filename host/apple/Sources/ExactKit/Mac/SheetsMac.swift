@@ -75,6 +75,7 @@ package final class DialogSheet {
         window.isReleasedWhenClosed = false
         // Light or dark as the window it belongs to, whoever set that.
         window.appearanceSource = over
+        content.acceptsLandingFocus = !ExactEnv.automaticContentFocus
         content.frame = NSRect(origin: .zero, size: size)
         if let chrome { chrome.hold(content); window.contentView = chrome } else { window.contentView = content }
     }
