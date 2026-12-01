@@ -64,6 +64,16 @@ const brandAssets = catalogs => [...new Set(catalogs.flatMap(entry => entry.file
  * `.icns` built by `iconutil`, whose plist key this returns. Nothing when the app declares no
  * such icon. */
 export function appIcon(app, dir, platform, { catalog = false } = {}) {
+  const iconFile = platform === 'macos' && app.manifest.host?.macos?.iconFile;
+  if (iconFile) {
+    const path = realpathSync(resolve(app.dir, iconFile));
+    const assets = resolve(realpathSync(app.dir), 'assets') + '/';
+    if (!path.startsWith(assets) || !path.endsWith('.icns') || !lstatSync(path).isFile())
+      throw new Error('host.macos.iconFile must name an ICNS inside assets/');
+    if (composerIcon(app, 'macos')) throw new Error('Select host.macos.icon or host.macos.iconFile');
+    copyFileSync(path, resolve(dir, 'AppIcon.icns'));
+    return { CFBundleIconFile: 'AppIcon' };
+  }
   const light = icon(app, platform);
   if (!light) return {};
   if (platform === 'ios' || platform === 'watchos') {

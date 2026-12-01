@@ -759,6 +759,12 @@
           "x-hint": "every dot-separated part starts with a letter, since the Linux app id and the default Android package require that (Apple alone allows a leading digit). Put a letter before a part that starts with a digit, as in com.example.x2048, and set host.android.id when Android needs a different package."
         },
         "name": {"description": "The name a native host shows: the menu bar, the app switcher, Finder.", "type": "string", "minLength": 1, "pattern": "^(?=.*\\S)[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*(?![\\s\\S])"},
+        "localizedNames": {
+          "description": "Localized display names written into the Apple app's InfoPlist.strings. app.name remains the default name and executable name.",
+          "type": "object",
+          "propertyNames": {"pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$"},
+          "additionalProperties": {"type": "string", "minLength": 1}
+        },
         "origin": {"description": "The https origin a web build is served from, when it signs people in (OAuth callbacks are derived from it).", "type": "string", "pattern": "^https?://"},
         "command": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$", "description": "The name this app answers to on the command line: `exact install <app>` writes a shim by this name (LLP 1033 D2). Default: the app directory's name."}
       },
@@ -918,6 +924,7 @@
             },
             "presenter": {"enum": ["native", "painted"], "description": "Absent: native. Painted builds the app’s <macos-crate>-painted binary as a benchmark carrier; distribution is refused until LLP 1149’s accessibility gate."},
             "icon": {"type": "string", "minLength": 1, "description": "Primary Icon Composer .icon directory, relative to app.json and inside the app. Compiled with the app's catalogs; conflicts with an .appiconset in those catalogs are refused. Absent: use icons."},
+            "iconFile": {"type": "string", "pattern": "^assets/.+\\.icns$", "description": "A macOS ICNS under assets/ for the bundle, used in place of the generated macOS icon. iOS still takes the manifest's square icon."},
             "resources": {
               "description": "Native-only resource trees, copied under Contents with modes and internal relative symlinks preserved, before the bundle is sealed (a build stamp placed here is inside the seal). Excluded from plan assets and TypeScript capture; changing them requires a new binary. A `from` under a directory Exact owns is refused, as `host.ios.resources`' is. Mach-O code is signed with the bundle; a helper executable needing a hardened-runtime exception names it in the source's grants, as `runtime.allow-jit Helpers/node/bin/node`; the app's own executable takes none (LLP 1069.008 D9).",
               "type": "array",

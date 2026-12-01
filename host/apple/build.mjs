@@ -368,19 +368,27 @@ export const usageKeys = (reach) => {
   };
 };
 
-/** The bundle's localizations, one per strings table, the base as the development region. The system takes the app's
- * language from them, and with it the direction of the chrome it draws: UIKit's bars, AppKit's split view (#486). */
-export const localizationKeys = (reach) => reach?.locales?.length ? { CFBundleDevelopmentRegion: reach.base, CFBundleLocalizations: reach.locales } : {};
+/** The bundle's localizations, with English as the fallback for localized names when there is no strings table. */
+export function localizationKeys(reach, app) {
+  const names = Object.keys(app?.manifest?.app?.localizedNames ?? {});
+  if (!reach?.locales?.length && !names.length) return {};
+  const base = reach?.base || 'en';
+  return { CFBundleDevelopmentRegion: base, CFBundleLocalizations: [...new Set([base, ...(reach?.locales ?? []), ...names])] };
+}
 
-/** `<tag>.lproj/InfoPlist.strings` under `dir`, one per strings table, with
- * that table's purposes (a missing translation already fell back to the
- * base in the bake, as `t` does). */
-export function writeUsageStrings(reach, dir) {
+/** Write localized usage descriptions and app names before the app is signed. */
+export function writeUsageStrings(reach, dir, app) {
   const usage = Object.entries(reach?.usage ?? {});
-  if (!usage.length) return;
-  for (const locale of reach.locales) {
+  const names = app?.manifest?.app?.localizedNames ?? {};
+  for (const locale of localizationKeys(reach, app).CFBundleLocalizations ?? []) {
+    const values = Object.fromEntries(usage.map(([key, texts]) => [key, texts[locale] ?? texts[reach.base]]));
+    if (Object.hasOwn(names, locale)) {
+      values.CFBundleName = names[locale];
+      values.CFBundleDisplayName = names[locale];
+    }
+    if (!Object.keys(values).length) continue;
     mkdirSync(resolve(dir, `${locale}.lproj`), { recursive: true });
-    writeFileSync(resolve(dir, `${locale}.lproj`, 'InfoPlist.strings'), plistFile(Object.fromEntries(usage.map(([key, texts]) => [key, texts[locale]]))));
+    writeFileSync(resolve(dir, `${locale}.lproj`, 'InfoPlist.strings'), plistFile(values));
   }
 }
 
@@ -438,7 +446,7 @@ export const infoPlist = (app, device = false, { executable = appleExecutableNam
   if (clip) dict.NSAppClip = { NSAppClipRequestEphemeralUserNotification: false, NSAppClipRequestLocationConfirmation: false };
   else Object.assign(dict, openingLinks({ ...app, widgetTV: tv, widgetHost: id !== app.id }, 'ios', development, distributed), shortcutKeys(app, tv ? 'tvos' : 'ios'));
   Object.assign(dict, updateActivation(app));
-  Object.assign(dict, usageKeys(reach), localizationKeys(reach));
+  Object.assign(dict, usageKeys(reach), localizationKeys(reach, id === app.id ? app : null));
   Object.assign(dict, icon);
   Object.assign(dict, distribution, orientationKeys(app.manifest.orientation), interfaceStyle(app), tv || clip ? {} : storeKeys(app, 'ios'));
   // The app's own bundle, the tvOS app too, takes its vendor keys; an App Clip and the sample host take none.
@@ -501,7 +509,7 @@ export const macInfoPlist = (app, { development = null, icon = {}, reach = null,
   ...bundleVersion(),
   LSMinimumSystemVersion: app.manifest.host?.macos?.minimumOS ?? '14.0',
   NSHighResolutionCapable: true,
-  ...usageKeys(reach), ...localizationKeys(reach), // usage strings for the devices the app's grants name (LLP 1069.008)
+  ...usageKeys(reach), ...localizationKeys(reach, vendor ? app : null), // usage strings for the devices the app's grants name (LLP 1069.008)
   ...(app.manifest.host?.macos?.activationPolicy === 'accessory' ? { LSUIElement: true } : {}), // a menu-bar app (LLP 1133.025 D6)
   ...(app.manifest.host?.macos?.window ? { ExactWindow: app.manifest.host.macos.window } : {}),
   ...alternativeNames(app.manifest.host?.macos),

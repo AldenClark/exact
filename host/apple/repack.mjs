@@ -356,7 +356,7 @@ export async function repack(args) {
     // What assembleIOS adds after it for an app with widgets, in its order (plutil -insert, as it writes them).
     const infoPath = resolve(bundle, 'Info.plist');
     if (widgets) tool('plutil', ['-insert', 'ExactWidgetGeneration', '-string', createHash('sha256').update(JSON.stringify([compat.id, graph.artifacts])).digest('hex'), infoPath]);
-    writeUsageStrings(appleReach, bundle);
+    writeUsageStrings(appleReach, bundle, app);
     mark('plist');
     const ent = resolve(work, 'entitlements.plist');
     writeFileSync(ent, entitled);
