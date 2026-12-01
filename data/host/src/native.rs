@@ -436,7 +436,7 @@ fn document_request(
     let path = text(args, "path")?;
     let (operation, destination, data) = operation(op, args)?;
     let destination = destination.filter(|_| copies_into_app(op, args));
-    let run = |operation, data: Option<&[u8]>| {
+    let run_at = |path: &str, operation, data: Option<&[u8]>| {
         fs::run_with_limits(
             grants,
             directories,
@@ -451,6 +451,30 @@ fn document_request(
         )
         .map_err(error)
     };
+    let run = |operation, data| run_at(path, operation, data);
+    if operation == FsOp::ReadDir && args["details"].as_bool() == Some(true) {
+        let FsResult::Names(names) = run(FsOp::ReadDir, None)? else {
+            return Err("storage: the document directory returned no names".into());
+        };
+        let path = path.trim_end_matches('/');
+        return Ok(Value::Array(
+            names
+                .into_iter()
+                .map(|name| {
+                    // Look up the named child with the same document lease. A leaf
+                    // disappearing or not being readable leaves its metadata unknown.
+                    let stat = if name != "." && name != ".." && !name.contains('/') {
+                        run_at(&format!("{path}/{name}"), FsOp::Stat, None)
+                            .ok()
+                            .map(fs_value)
+                    } else {
+                        None
+                    };
+                    json!({"name": name, "stat": stat})
+                })
+                .collect(),
+        ));
+    }
     // A write that expects what it read (@ref LLP 1069.010.000 D2a): the
     // stat just before the write, as a TypeScript source's prelude does.
     let expect = &args["expect"];
