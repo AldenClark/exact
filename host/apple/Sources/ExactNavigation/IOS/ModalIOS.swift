@@ -942,9 +942,18 @@ final class ModalHost: NSObject, UIAdaptivePresentationControllerDelegate {
     }
 
     func presentationControllerDidAttemptToDismiss(_ presentationController: UIPresentationController) {
-        guard layers.last?.controller === presentationController.presentedViewController,
-              !presenter.navigationHost.canInvokeBack else { return }
-        presenter.session?.log("modal dismissal refused: \(presenter.navigationHost.backRefusal)")
+        guard let layer = layers.last,
+              layer.controller === presentationController.presentedViewController else { return }
+        let route = layer.route
+        if route.props["closedby"] == "none", route.handlers.contains("cancel") {
+            DispatchQueue.main.async { [weak self, layer] in
+                guard let self, layers.last === layer,
+                      presenter.views[route.id] === route else { return }
+                presenter.onCancel?(route.id)
+            }
+        } else if !presenter.navigationHost.canInvokeBack {
+            presenter.session?.log("modal dismissal refused: \(presenter.navigationHost.backRefusal)")
+        }
     }
 
     /// A sheet the person swipes down: what is beneath shows from the
