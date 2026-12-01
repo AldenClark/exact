@@ -23,6 +23,7 @@ import { spawn, spawnSync, swiftOptimization } from './toolchain.mjs';
 import { metalRequired, metalToolchainInstructions } from './metal.mjs';
 import { metalVersion, svgFilterLibrary, svgFilterLibraryName } from './svg-filter.mjs';
 export { metalVersion, svgFilterLibrary, svgFilterLibraryName };
+export { localizationKeys, writeUsageStrings };
 import { distributionToolchain } from './sdk.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { captureSwiftNames, wantsSwiftNames, writeSwiftNames } from '../../scripts/forma-names.mjs';
@@ -46,7 +47,7 @@ import { associatedDomains, clipEntitlements, entitlementValue, grantEntitlement
 import { writeDataKeys } from './data-keys.mjs';
 import { adAttributionKeys, alternativeNames, backgroundKeys, mediaPlistKeys, firstFrameKeys, declaredOrigin, interfaceStyle, layoutDirection, localNetworking, memoryEntitlements, modulePlist, nfcKeys, startLocation, storeKeys, transportSecurity, updateActivation, withPackageKeys, withVendorKeys } from './plist.mjs';
 import { compileFixtures, packageViewFixture, iosTestRuns, macTests, onlyClasses } from './xctest.mjs';
-import { APPLE_STATIC_TREES, appIcon, appleRefusals, buildInfo, iosAssets, appleAssets, appleAssetCatalogInventory, copyNativeResources, signingOrder, helperEntitlements, plistFile, wrapFramework, signedGpuProduct, assertArchiveFrameworks } from './assets.mjs';
+import { APPLE_STATIC_TREES, localizationKeys, writeUsageStrings, appIcon, appleRefusals, buildInfo, iosAssets, appleAssets, appleAssetCatalogInventory, copyNativeResources, signingOrder, helperEntitlements, plistFile, wrapFramework, signedGpuProduct, assertArchiveFrameworks } from './assets.mjs';
 import { auditLaunchParts, launchModules, launchPartsObjects, launchServices, serviceArgs, writeLaunchParts } from './launch-parts.mjs';
 import { dylibArgs, keptModules } from './modules.mjs';
 import { gathered, nativeIntentModule, launchIntentModule, pressesTools, swiftPMImports } from './intents.mjs';
@@ -367,30 +368,6 @@ export const usageKeys = (reach) => {
     ...(reach.bonjour?.length ? { NSBonjourServices: reach.bonjour } : {}),
   };
 };
-
-/** The bundle's localizations, with English as the fallback for localized names when there is no strings table. */
-export function localizationKeys(reach, app) {
-  const names = Object.keys(app?.manifest?.app?.localizedNames ?? {});
-  if (!reach?.locales?.length && !names.length) return {};
-  const base = reach?.base || 'en';
-  return { CFBundleDevelopmentRegion: base, CFBundleLocalizations: [...new Set([base, ...(reach?.locales ?? []), ...names])] };
-}
-
-/** Write localized usage descriptions and app names before the app is signed. */
-export function writeUsageStrings(reach, dir, app) {
-  const usage = Object.entries(reach?.usage ?? {});
-  const names = app?.manifest?.app?.localizedNames ?? {};
-  for (const locale of localizationKeys(reach, app).CFBundleLocalizations ?? []) {
-    const values = Object.fromEntries(usage.map(([key, texts]) => [key, texts[locale] ?? texts[reach.base]]));
-    if (Object.hasOwn(names, locale)) {
-      values.CFBundleName = names[locale];
-      values.CFBundleDisplayName = names[locale];
-    }
-    if (!Object.keys(values).length) continue;
-    mkdirSync(resolve(dir, `${locale}.lproj`), { recursive: true });
-    writeFileSync(resolve(dir, `${locale}.lproj`, 'InfoPlist.strings'), plistFile(values));
-  }
-}
 
 /** The version inputs shared by the bundle and its baked delivery facts. */
 export const bundleVersion = () => ({

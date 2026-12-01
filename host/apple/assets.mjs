@@ -1049,6 +1049,30 @@ const plist = (value, indent = '  ', path = '') => {
 export const plistFile = (dict) => `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">${plist(dict)}</plist>\n`;
 
 /** Mac frameworks use the versioned layout; callers keep root aliases for loading and Swift modules. */
+/** The bundle's localizations, with English as the fallback for localized names when there is no strings table. */
+export function localizationKeys(reach, app) {
+  const names = Object.keys(app?.manifest?.app?.localizedNames ?? {});
+  if (!reach?.locales?.length && !names.length) return {};
+  const base = reach?.base || 'en';
+  return { CFBundleDevelopmentRegion: base, CFBundleLocalizations: [...new Set([base, ...(reach?.locales ?? []), ...names])] };
+}
+
+/** Write localized usage descriptions and app names before the app is signed. */
+export function writeUsageStrings(reach, dir, app) {
+  const usage = Object.entries(reach?.usage ?? {});
+  const names = app?.manifest?.app?.localizedNames ?? {};
+  for (const locale of localizationKeys(reach, app).CFBundleLocalizations ?? []) {
+    const values = Object.fromEntries(usage.map(([key, texts]) => [key, texts[locale] ?? texts[reach.base]]));
+    if (Object.hasOwn(names, locale)) {
+      values.CFBundleName = names[locale];
+      values.CFBundleDisplayName = names[locale];
+    }
+    if (!Object.keys(values).length) continue;
+    mkdirSync(resolve(dir, `${locale}.lproj`), { recursive: true });
+    writeFileSync(resolve(dir, `${locale}.lproj`, 'InfoPlist.strings'), plistFile(values));
+  }
+}
+
 export const frameworkInstallName = (name, platform) => `@rpath/${name}.framework/${platform === 'MacOSX' ? 'Versions/A/' : ''}${name}`;
 export function frameworkLayout(dir, name, platform) {
   const version = platform === 'MacOSX' ? resolve(dir, 'Versions/A') : dir;
